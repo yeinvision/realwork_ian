@@ -230,11 +230,21 @@ Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: CORS });
   if (req.method !== 'POST') return json({ error: 'method' }, 405);
 
-  // 누가 부르는지 확인
-  const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
-  const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false } });
-  const { data: u } = await sb.auth.getUser(token);
-  const email = (u?.user?.email || '').toLowerCase();
+  const body = await req.json().catch(() => ({}));
+
+  // 누가 부르는지 확인: 웹앱(로그인 토큰) 또는 서버 알림 함수(push-reminders, CRON_SECRET + uid)
+  let email = '';
+  const cron = Deno.env.get('CRON_SECRET');
+  if (cron && req.headers.get('x-cron-secret') === cron && body.uid) {
+    const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, { auth: { persistSession: false } });
+    const { data } = await admin.auth.admin.getUserById(String(body.uid));
+    email = (data?.user?.email || '').toLowerCase();
+  } else {
+    const token = (req.headers.get('Authorization') || '').replace(/^Bearer\s+/i, '');
+    const sb = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, { auth: { persistSession: false } });
+    const { data: u } = await sb.auth.getUser(token);
+    email = (u?.user?.email || '').toLowerCase();
+  }
   const allowed = (Deno.env.get('FEED_EMAILS') || '').toLowerCase().split(',').map((s) => s.trim()).filter(Boolean);
   if (!email) return json({ error: 'login' }, 401);
   if (!allowed.includes(email)) return json({ error: 'not_allowed' }, 403);
@@ -243,7 +253,6 @@ Deno.serve(async (req) => {
   try { feeds = JSON.parse(Deno.env.get('ICAL_FEEDS') || '[]'); } catch { return json({ error: 'bad_config' }, 500); }
   if (!feeds.length) return json({ error: 'no_feeds' }, 500);
 
-  const body = await req.json().catch(() => ({}));
   const re = /^\d{4}-\d{2}-\d{2}$/;
   const start = String(body.start || ''), end = String(body.end || '');
   if (!re.test(start) || !re.test(end) || end <= start || (Date.parse(end) - Date.parse(start)) > 120 * 864e5) return json({ error: 'range' }, 400);

@@ -1,6 +1,7 @@
 // 일정 알림 웹 푸시: 1분마다 cron이 불러요.
 // 일정마다 전날 같은 시간 · 1시간 전 · 10분 전에 등록된 기기(push_subs)로 알림을 보내요.
 // 웹앱 설정(settings.remind)의 전체 끄기(until)·일정별 끄기(off)를 그대로 따라요.
+// 구글 캘린더 일정(gcal-feed 함수가 iCal로 읽어 온 것)도 같은 규칙으로 알려요. 키는 웹앱과 같은 'g:<id>'.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
 
@@ -10,6 +11,28 @@ const STAGES = [
   { k: 'm10', min: 10, grace: 10, name: '10분 전' },
 ];
 const pad = (n: number) => String(n).padStart(2, '0');
+type Item = { key: string; time: string; end?: string; title?: string; memo?: string; rmk?: string };
+
+// gcal-feed 함수에서 이 사용자의 구글 캘린더 일정(오늘·내일)을 받아요. 허용되지 않은 사용자면 빈 목록.
+async function feedItems(uid: string, start: string, endExcl: string, secret: string): Promise<Map<string, Item[]>> {
+  const out = new Map<string, Item[]>();
+  try {
+    const r = await fetch(Deno.env.get('SUPABASE_URL') + '/functions/v1/gcal-feed', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', 'x-cron-secret': secret },
+      body: JSON.stringify({ uid, start, end: endExcl }), signal: AbortSignal.timeout(25_000),
+    });
+    if (!r.ok) return out;
+    const j = await r.json();
+    for (const e of j.events || []) {
+      const dt: string = e.start?.dateTime || '';
+      if (!dt) continue;                                            // 종일 일정은 알리지 않아요 (웹앱과 같음)
+      const date = dt.slice(0, 10), de: string = e.end?.dateTime || '';
+      const it: Item = { key: 'g:' + e.id, time: dt.slice(11, 16), end: de.slice(0, 10) === date ? de.slice(11, 16) : '', title: e.summary, memo: e.location || '' };
+      out.set(date, [...(out.get(date) || []), it]);
+    }
+  } catch (err) { console.error('feed failed', String(err).slice(0, 200)); }
+  return out;
+}
 
 Deno.serve(async (req) => {
   const secret = Deno.env.get('CRON_SECRET');
@@ -34,13 +57,19 @@ Deno.serve(async (req) => {
     const rem = doc('settings').remind || {};
     const paused = rem.until === 'forever' || (rem.until && Date.parse(rem.until) > now);
     const off = rem.off || {};
+    const dayAfter = ymd(local(now + 2 * 864e5));
+    const gfeed = (doc('settings').gcal || {}).show === false ? new Map<string, Item[]>() : await feedItems(uid, today, dayAfter, secret!);
 
     for (const date of [today, tomorrow]) {
-      for (const e of (doc('day-' + date).events || [])) {
+      const items: Item[] = [
+        ...((doc('day-' + date).events || []) as Array<Record<string, string>>).filter(Boolean).map((e) => ({ key: 'l:' + e.id, time: e.time, end: e.end, title: e.title, memo: e.memo, rmk: e.rmk })),
+        ...(gfeed.get(date) || []),
+      ];
+      for (const e of items) {
         if (!e || !e.time || !/^\d\d:\d\d$/.test(e.time)) continue;
         const [y, m, d] = date.split('-').map(Number), [h, mi] = e.time.split(':').map(Number);
         const at = Date.UTC(y, m - 1, d, h, mi) - tzo * 60e3;
-        const key = 'l:' + e.id;
+        const key = e.key;
         for (let i = 0; i < STAGES.length; i++) {
           const st = STAGES[i], next = STAGES[i + 1], from = at - st.min * 60e3;
           const to = Math.min(from + st.grace * 60e3, next ? at - next.min * 60e3 : at);

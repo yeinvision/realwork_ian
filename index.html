@@ -1082,7 +1082,7 @@ const Rem = {
     const body = `${x.date === today() ? '오늘' : '내일'} ${x.time}${x.end ? '–' + x.end : ''}${x.sub ? ' · ' + x.sub : ''}`;
     this.shown = this.shown.filter(s => s.id !== id).concat([{ id, key:x.key, date:x.date, head, body, st:st.name }]).slice(-4);
     this.paint();
-    if(!(Push.on() && x.key && x.key.startsWith('l:'))) this.system(head, body, id, x.date, st.k !== 'day');   // 푸시를 받는 기기는 서버가 보내요 (중복 방지)
+    if(!(Push.on() && x.key && (x.key.startsWith('l:') || (x.key.startsWith('g:') && GCal.feed)))) this.system(head, body, id, x.date, st.k !== 'day');   // 푸시를 받는 기기는 서버가 보내요 (중복 방지)
   },
   system(head, body, id, date, sticky){
     if(!('Notification' in window) || Notification.permission !== 'granted') return;
@@ -1132,7 +1132,7 @@ function openRemModal(){
     <div class="seg remseg"><button data-act="rem-pause" data-m="60">1시간</button><button data-act="rem-pause" data-m="180">3시간</button><button data-act="rem-pause" data-m="today">오늘 하루</button><button data-act="rem-pause" data-m="forever">켤 때까지</button></div>
     ${Push.supported() ? `<label class="f">앱을 닫아도 알림 받기 (휴대폰·PC)</label>${Push.on()
       ? '<div class="row" style="justify-content:space-between"><span class="hint">✅ 이 기기는 앱을 닫아도 알림을 받아요.</span><button class="btn sm ghost" data-act="push-off">이 기기 해제</button></div>'
-      : '<button class="btn pri" style="width:100%" data-act="push-on">이 기기에서 알림 받기</button><div class="hint" style="margin-top:6px">휴대폰에서는 홈 화면에 추가한 앱에서 눌러 주세요. 일잘러 노트에 적은 일정이 대상이에요(구글 캘린더 일정은 앱이 열려 있을 때만).</div>'}` : ''}
+      : '<button class="btn pri" style="width:100%" data-act="push-on">이 기기에서 알림 받기</button><div class="hint" style="margin-top:6px">휴대폰에서는 홈 화면에 추가한 앱에서 눌러 주세요. 일잘러 노트에 적은 일정과 구글 캘린더(이안 업무관리 · 리얼워크) 일정이 대상이에요. PC는 이 기기에서 한 번만 켜 두면 브라우저 창을 닫아도 알림이 와요.</div>'}` : ''}
     <label class="f">컴퓨터 알림 (앱이 열려 있을 때)</label>${permLine}
     <label class="f">다가오는 일정 (오늘·내일) · 체크를 끄면 그 일정만 알림이 오지 않아요</label>
     ${up.length ? up.map(x => `<label class="toggle remrow"><input type="checkbox" class="cb" data-act="rem-toggle" data-key="${esc(x.key)}" ${Rem.isOff(x.key) ? '' : 'checked'}><span><b class="num">${x.date === t ? '오늘' : '내일'} ${esc(x.time)}</b> ${esc(x.title)}${x.local ? '' : ' <span class="gbadge">구글</span>'}</span></label>`).join('') : '<div class="empty">오늘·내일 시작 시간이 있는 일정이 없어요.</div>'}
