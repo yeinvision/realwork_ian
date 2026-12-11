@@ -24,4 +24,9 @@
 - 로그인: Supabase Auth (이메일 로그인 링크)
 - 저장: Supabase `public.notes` 테이블 (본인 기록만 읽고 쓰도록 RLS로 잠금)
 - 일정 알림(웹 푸시): `push_subs`(알림 받을 기기) · `push_sent`(보낸 알림 기록) 테이블, `supabase/functions/push-reminders` 함수를 cron(`push-reminders`, 1분마다)이 불러요. VAPID 비밀 키와 `CRON_SECRET`은 Supabase secrets에만 있어요. 함수 수정 후 배포: `npx supabase functions deploy push-reminders --remote=zzkugatuxqqzxvbejysz --no-verify-jwt --use-api`
+- 구글 캘린더(웹앱 주소·휴대폰 앱에서): `supabase/functions/gcal-feed` 함수가 구글 캘린더 **iCal 비밀 주소**를 읽어 일정 목록을 돌려줘요(읽기 전용, 3분 캐시). 비밀 주소는 Supabase secrets에만 두고 저장소에는 절대 넣지 않아요.
+  - `ICAL_FEEDS`: 불러올 캘린더 목록(JSON 한 줄). `only`를 적으면 제목 괄호 속 담당자 목록에 그 이니셜이 있는 일정만 보여줘요. 예: `[{"name":"이안 업무관리","url":"…/basic.ics"},{"name":"REALWORK_강의/플젝","url":"…/basic.ics","only":"I"}]`
+  - `FEED_EMAILS`: 이 함수를 쓸 수 있는 로그인 이메일(쉼표로 여러 개)
+  - 배포: `npx supabase functions deploy gcal-feed --remote=zzkugatuxqqzxvbejysz --use-api` (로그인 사용자만 부를 수 있게 JWT 확인을 켠 채로 배포)
+  - claude.ai 안에서 열면 예전처럼 구글 캘린더 커넥터로 읽고 써요.
 - `index.html` 안의 publishable key는 브라우저에 공개돼도 되는 키예요. secret key는 절대 이 저장소에 넣지 마세요.
