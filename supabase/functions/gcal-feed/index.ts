@@ -218,10 +218,10 @@ const cache = new Map<string, { at: number; text: string }>();
 async function getIcs(url: string): Promise<string> {
   const c = cache.get(url);
   if (c && Date.now() - c.at < CACHE_MS) return c.text;
-  const r = await fetch(url, { signal: AbortSignal.timeout(10_000) });
+  const r = await fetch(url, { signal: AbortSignal.timeout(15_000), redirect: 'follow', headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36', 'Accept': 'text/calendar,text/plain,*/*' } });
   if (!r.ok) throw new Error('HTTP ' + r.status);
   const text = await r.text();
-  if (!text.includes('BEGIN:VCALENDAR')) throw new Error('not ics');
+  if (!text.includes('BEGIN:VCALENDAR')) throw new Error('not ics: ' + r.url.slice(0, 60) + ' | ' + r.status + ' ' + (text.match(/<title>([^<]*)/i)?.[1] || '') + ' | ' + text.replace(/<script[\s\S]*?<\/script>|<style[\s\S]*?<\/style>|<[^>]+>/g, ' ').replace(/\s+/g, ' ').slice(0, 300));
   cache.set(url, { at: Date.now(), text });
   return text;
 }
